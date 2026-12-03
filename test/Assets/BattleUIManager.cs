@@ -1,15 +1,17 @@
 using DG.Tweening;
-using NaughtyAttributes;
+using TriInspector;
 using UnityEngine;
 using UnityEngine.UI;
 
+[DeclareFoldoutGroup("UnitSelectorMovement", Title = "Unit Selector Movement")]
+[DeclareFoldoutGroup("ActionSelectionUI", Title = "Action Selection UI")]
 public class BattleUIManager : MonoBehaviour
 {
     public static BattleUIManager instance;
 
     #region -Unit Selector-
 
-    [Foldout("Unit Selector Movement")]
+    [Group("UnitSelectorMovement")]
     [SerializeField] private GameObject unitSelectorParent;
     [SerializeField] private GameObject unitSelectorTL;
     [SerializeField] private GameObject unitSelectorTR;
@@ -17,7 +19,7 @@ public class BattleUIManager : MonoBehaviour
     [SerializeField] private GameObject unitSelectorBR;
 
 
-    [Foldout("Unit Selector Movement")]
+    [Group("UnitSelectorMovement")]
     [SerializeField] private float unitSelectorMoveDuration;
 
     Tween unitSelectorMovementTween;
@@ -25,15 +27,15 @@ public class BattleUIManager : MonoBehaviour
     #endregion
 
     #region -Action Selection UI-
-    [Foldout("Action Selection UI")]
+    [Group("ActionSelectionUI")]
     [SerializeField] Image actionTypeSelectionBackground;
-    [Foldout("Action Selection UI")]
+    [Group("ActionSelectionUI")]
     [SerializeField] Image attackButton;
-    [Foldout("Action Selection UI")]
+    [Group("ActionSelectionUI")]
     [SerializeField] Image abilityButton;
-    [Foldout("Action Selection UI")]
+    [Group("ActionSelectionUI")]
     [SerializeField] Image guardButton;
-    [Foldout("Action Selection UI")]
+    [Group("ActionSelectionUI")]
     [SerializeField] Image itemButton;
 
 

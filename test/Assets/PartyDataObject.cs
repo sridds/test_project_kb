@@ -1,4 +1,3 @@
-using NaughtyAttributes;
 using UnityEngine;
 
 [CreateAssetMenu(fileName = "PartyDataObject", menuName = "Party/PartyDataObject")]

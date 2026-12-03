@@ -1,5 +1,6 @@
 using UnityEngine;
 
+[System.Flags]
 public enum EPartyExclusiveTag
 {
     Hank = 1 << 0,

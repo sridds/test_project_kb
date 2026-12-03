@@ -4,7 +4,6 @@ using System.Threading;
 using System;
 using System.Threading.Tasks;
 using System.Collections;
-using NaughtyAttributes;
 
 public class Sequencer : MonoBehaviour
 {

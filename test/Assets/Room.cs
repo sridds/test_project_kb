@@ -1,5 +1,5 @@
 using UnityEngine;
-using NaughtyAttributes;
+using TriInspector;
 using System.Linq;
 using System.Collections;
 using System.Collections.Generic;

@@ -1,15 +1,16 @@
-using NaughtyAttributes;
+using TriInspector;
 using UnityEngine;
 
 
+[DeclareFoldoutGroup("SelectionSettings", Title = "Selection Settings")]
 public class BattleEntity : MonoBehaviour
 {
     [SerializeField] protected Unit unit;
 
     #region -Selector Variables-
-    [Foldout("Selection Settings")]
+    [Group("SelectionSettings")]
     [SerializeField] public Vector2 selectorSize;
-    [Foldout("Selection Settings")]
+    [Group("SelectionSettings")]
     [SerializeField] public Vector2 selectorCenter;
     #endregion
 

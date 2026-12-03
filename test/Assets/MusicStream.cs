@@ -1,5 +1,5 @@
 using UnityEngine;
-using NaughtyAttributes;
+using TriInspector;
 
 [CreateAssetMenu(menuName = "MusicStream")]
 public class MusicStream : ScriptableObject

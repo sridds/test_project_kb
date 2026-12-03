@@ -1,7 +1,8 @@
-using NaughtyAttributes;
+using TriInspector;
 using System.Collections.Generic;
 using UnityEngine;
 
+[DeclareFoldoutGroup("SpawnPositionInformation", Title = "Spawn Position Information")]
 public class BattleManager : MonoBehaviour
 {
     public enum BattleStates
@@ -51,17 +52,17 @@ public class BattleManager : MonoBehaviour
 
     #region - Spawn Position Information -
 
-    [Foldout("Spawn Position Information")]
+    [Group("SpawnPositionInformation")]
     [SerializeField] private float partySpawnX;
-    [Foldout("Spawn Position Information")]
+    [Group("SpawnPositionInformation")]
     [SerializeField] private float partySpawnMaxY;
-    [Foldout("Spawn Position Information")]
+    [Group("SpawnPositionInformation")]
     [SerializeField] private float partySpawnMinY;
-    [Foldout("Spawn Position Information")]
+    [Group("SpawnPositionInformation")]
     [SerializeField] private float enemySpawnX;
-    [Foldout("Spawn Position Information")]
+    [Group("SpawnPositionInformation")]
     [SerializeField] private float enemySpawnMaxY;
-    [Foldout("Spawn Position Information")]
+    [Group("SpawnPositionInformation")]
     [SerializeField] private float enemySpawnMinY;
 
     #endregion
