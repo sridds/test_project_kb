@@ -1,4 +1,5 @@
 using UnityEngine;
+using System.Collections;
 using System.Collections.Generic;
 
 public class Party : MonoBehaviour
@@ -7,6 +8,10 @@ public class Party : MonoBehaviour
     [SerializeField] private int _maxInventorySize = 12;
     [SerializeField] private int _maxKeyItemSlots = 12;
     [SerializeField] private int _maxEquippables = 48;
+
+    [Header("References")]
+    [SerializeField, Tooltip("Optional. Found automatically if left empty.")]
+    private FollowerManager _followerManager;
 
     private int money;
     private int mana;
@@ -75,9 +80,46 @@ public class Party : MonoBehaviour
         CreatePartyMemberFromData(battleEntity.partyData);
     }
 
+    /// <summary>
+    /// Adds an overworld character to the party and walks them to their place at the end of the follow line.
+    /// Yields until they (and anyone else who had to shuffle into place) have arrived. The caller decides
+    /// whether the player is frozen meanwhile.
+    /// </summary>
+    public IEnumerator JoinPartyRoutine(FieldPartyMember member)
+    {
+        if (member == null) yield break;
+
+        if (!member.TryGetComponent(out Follower follower))
+        {
+            Debug.LogError($"[{nameof(Party)}] {member.name} has no Follower component, so it can't join the follow line.");
+            yield break;
+        }
+
+        if (_followerManager == null) _followerManager = FindFirstObjectByType<FollowerManager>();
+        if (_followerManager == null)
+        {
+            Debug.LogError($"[{nameof(Party)}] No FollowerManager in the loaded scenes, so {member.name} can't join the follow line.");
+            yield break;
+        }
+
+        RegisterPartyMember(member);
+        yield return _followerManager.JoinRoutine(follower);
+    }
+
+    public bool IsInParty(PartyDataObject data) => data != null && party.ContainsKey(data);
+
     // Create / load party member data and add to the list of party members. This function will handle loading data from file aswell
     private void CreatePartyMemberFromData(PartyDataObject data)
     {
+        if (data == null)
+        {
+            Debug.LogError($"[{nameof(Party)}] Tried to register a party member with no PartyDataObject.");
+            return;
+        }
+
+        // The same character can show up twice (e.g. a field member and a battle entity); keep the first one
+        if (party.ContainsKey(data)) return;
+
         PartyMember partyMember = new PartyMember(data, _maxEquippables);
         party.Add(data, partyMember);
 

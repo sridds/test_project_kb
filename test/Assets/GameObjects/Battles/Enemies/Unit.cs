@@ -7,7 +7,7 @@ public class Unit
 
     public BattleAction attack;
     public BattleAction guard;
-    public List<BattleAction> abilities;
+    public List<BattleAction> abilities = new List<BattleAction>();
 
     #region -Accessors-
     public UnitDataObject Data { get { return data; } }
@@ -22,9 +22,9 @@ public class Unit
         this.data = data;
         attack = data.attack; 
         guard = data.guard;
-        foreach (BattleAction action in data.startingAbilities)
+        if (data.startingAbilities != null)
         {
-            abilities.Add(action);
+            abilities.AddRange(data.startingAbilities);
         }
     }
-}
+}

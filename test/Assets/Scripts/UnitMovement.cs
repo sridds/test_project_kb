@@ -26,6 +26,8 @@ public class UnitMovement : MonoBehaviour
     public bool IsMoving { get { return isMoving; } }
     public Vector2 Velocity { get { return rb.linearVelocity; } }
     public EDirection Direction { get { return direction; } }
+    public float WalkSpeed { get { return _unitSpeed; } }
+    public float RunSpeed { get { return _runSpeed; } }
 
     private void Start()
     {

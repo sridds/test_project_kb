@@ -30,17 +30,23 @@ public class RoomManager : MonoBehaviour
 
     private void Start()
     {
-        // get room from save data or resort to default
+        // get room from save data (only when continuing) or resort to default
+        Room startRoom = _defaultRoom;
 
-        if(SaveManager.DoesSaveFileExist())
+        if (GameManager.Instance != null && GameManager.Instance.IsContinuing)
         {
-            currentRoomIndex = GameManager.Instance.ActiveSaveData.roomIndex;
-            ValidateRoom(rooms[currentRoomIndex]);
+            int savedIndex = GameManager.Instance.ActiveSaveData.roomIndex;
+            if (savedIndex >= 0 && savedIndex < rooms.Count)
+            {
+                startRoom = rooms[savedIndex];
+            }
+            else
+            {
+                Debug.LogWarning($"[{nameof(RoomManager)}] Saved room index {savedIndex} is out of range ({rooms.Count} rooms). Using the default room.");
+            }
         }
-        else
-        {
-            ValidateRoom(_defaultRoom);
-        }
+
+        ValidateRoom(startRoom);
     }
 
     public void HandleTransition(RoomConnection connection)

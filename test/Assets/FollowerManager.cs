@@ -1,201 +1,353 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
+/// <summary>
+/// Makes party members trail behind the leader along the exact path the leader walked.
+///
+/// The leader's path is recorded as a trail of points (newest first), each remembering which way the leader
+/// was facing there. Follower i stands at a fixed walking distance of (i + 1) * spacing behind the leader along
+/// that trail and faces the way the leader faced at that spot, so spacing stays the same whether the leader
+/// walks or runs, followers stop exactly when the leader stops, and diagonal movement keeps one facing.
+/// </summary>
 public class FollowerManager : MonoBehaviour
 {
-    private struct Waypoint
+    private const float MIN_RECORD_DISTANCE = 0.02f;   // leader must move this far before a new trail point is recorded
+    private const float TRAIL_MARGIN = 1.0f;           // extra trail kept past the last follower
+    private const float MOVING_THRESHOLD = 0.0001f;
+
+    private struct TrailPoint
     {
-        public EDirection direction;
         public Vector2 position;
+        public EDirection direction;   // the leader's facing when it reached this point
+
+        public TrailPoint(Vector2 position, EDirection direction)
+        {
+            this.position = position;
+            this.direction = direction;
+        }
     }
 
     [Header("Modifiers")]
-    [SerializeField]
-    private float _followerDistance = 1.0f;
+    [SerializeField, Tooltip("Walking distance (world units) between each party member along the leader's path")]
+    private float _followerSpacing = 1.9f;
 
-    [SerializeField]
-    private float _maxHistory = 10.0f;
+    [SerializeField, Tooltip("How fast a new member walks to their place in line. 0 uses the leader's walk speed.")]
+    private float _joinWalkSpeed = 0f;
 
-    [SerializeField]
-    private float _lerpCorrection = 40.0f;
+    [SerializeField, Tooltip("Keeps each follower a whole number of pixels away from the leader so they don't shimmer against it. Match the Pixel Perfect Camera's Assets PPU; 0 turns it off.")]
+    private float _pixelsPerUnit = 16f;
 
     public UnitMovement leader;
     public List<Follower> followerList = new List<Follower>();
 
-    private List<Waypoint> positionHistory = new List<Waypoint>();
-    private List<float> timeHistory = new List<float>();
-    private Waypoint lastLeaderPosition;
-    private Waypoint previousFrameLeaderPosition;
-    private float positionThreshold = 0.001f;
-    private float timer;
+    // Leader's path, newest point first. The leader's current position is always the implicit head of the trail.
+    private readonly List<TrailPoint> trail = new List<TrailPoint>();
 
+    // Followers currently being walked into place by a coroutine; normal following leaves them alone
+    private readonly HashSet<Follower> arranging = new HashSet<Follower>();
+
+    public float FollowerSpacing => _followerSpacing;
+
+    private Vector2 LeaderPosition => leader.transform.position;
 
     private void Start()
     {
-        lastLeaderPosition = new Waypoint() { position = leader.transform.position, direction = leader.Direction };
-        previousFrameLeaderPosition = lastLeaderPosition;
+        if (leader == null)
+        {
+            Debug.LogError($"[{nameof(FollowerManager)}] No leader assigned.");
+            enabled = false;
+            return;
+        }
+
+        foreach (Follower follower in followerList)
+        {
+            if (follower != null) follower.followManager = this;
+        }
 
         Clear();
     }
 
+    /// <summary>
+    /// Forgets the path walked so far and stacks every follower on the leader (used after room transitions).
+    /// Followers peel off one by one as the leader starts walking.
+    /// </summary>
     public void Clear()
     {
-        positionHistory.Clear();
-        timeHistory.Clear();
+        trail.Clear();
+        trail.Add(new TrailPoint(LeaderPosition, leader.Direction));
 
-        for(int i = 0; i < followerList.Count; i++)
+        foreach (Follower follower in followerList)
         {
-            followerList[i].direction = leader.Direction;
-            followerList[i].transform.position = leader.transform.position;
+            if (follower == null) continue;
+
+            follower.transform.position = new Vector3(LeaderPosition.x, LeaderPosition.y, follower.transform.position.z);
+            follower.direction = leader.Direction;
+            follower.IsMoving = false;
         }
-    }
-
-    private void InitializePathFromFollowerPositions()
-    {
-        Vector2 leaderPos = leader.transform.position;
-        float currentTime = Time.time;
-
-        positionHistory.Clear();
-        timeHistory.Clear();
-
-        // calculate the path length
-        float totalTimeSpan = followerList.Count * _followerDistance;
-
-        // create a path that moves backwards
-        float timeStep = 0.05f;
-        int totalPoints = Mathf.CeilToInt(totalTimeSpan / timeStep) + 10;
-
-        for (int i = 0; i < totalPoints; i++)
-        {
-            float timeOffset = i * timeStep;
-            float pastTime = currentTime - timeOffset;
-
-            // start with leaders position
-            Vector2 interpolatedPos = leaderPos; 
-
-            // go backwards thrrough follower list
-            for (int f = followerList.Count - 1; f >= 0; f--)
-            {
-                float followerStartTime = currentTime - ((f + 1) * _followerDistance);
-
-                if (pastTime <= followerStartTime)
-                {
-                    Vector2 followerStartPos = followerList[f].transform.position;
-                    float lerpProgress = (followerStartTime - pastTime) / _followerDistance;
-                    lerpProgress = Mathf.Clamp01(lerpProgress);
-
-                    interpolatedPos = Vector2.Lerp(followerStartPos, leaderPos, lerpProgress);
-                    break; // use the furthest follower
-                }
-            }
-
-            // add newest follower waypoint to history
-            positionHistory.Add(new Waypoint { position = interpolatedPos, direction = leader.Direction });
-            timeHistory.Add(pastTime);
-        }
-
-        // reverse the lists so newest is first
-        positionHistory.Reverse();
-        timeHistory.Reverse();
-    }
-
-    private void Update()
-    {
-        previousFrameLeaderPosition = lastLeaderPosition;
-        RecordLeaderPosition();
     }
 
     private void LateUpdate()
     {
+        // Runs after physics (and Rigidbody interpolation) has moved the leader this frame
+        RecordLeaderPosition();
         UpdateFollowerPositions();
     }
 
     private void RecordLeaderPosition()
     {
-        Waypoint currentWaypoint = new Waypoint() { position = leader.transform.position, direction = leader.Direction };
-
-        // ensure position meets position threshold before recording
-        if (Vector2.Distance(currentWaypoint.position, lastLeaderPosition.position) > positionThreshold)
+        if (trail.Count == 0 || Vector2.Distance(LeaderPosition, trail[0].position) >= MIN_RECORD_DISTANCE)
         {
-            // add timestamp
-            positionHistory.Insert(0, currentWaypoint);
-            timeHistory.Insert(0, timer);
-
-            lastLeaderPosition = currentWaypoint;
-
-            // clean up anything past max history
-            while (positionHistory.Count > 0 && timeHistory[0] - timeHistory[positionHistory.Count - 1] > _maxHistory)
-            {
-                positionHistory.RemoveAt(positionHistory.Count - 1);
-                timeHistory.RemoveAt(timeHistory.Count - 1);
-            }
+            trail.Insert(0, new TrailPoint(LeaderPosition, leader.Direction));
+            TrimTrail();
         }
     }
 
     private void UpdateFollowerPositions()
     {
-        if (positionHistory.Count < 2) return;
-
-        Waypoint currentWaypoint = new Waypoint() { position = leader.transform.position, direction = leader.Direction };
-
-        // leader has to be moving
-        bool leaderIsMoving = Vector2.Distance(currentWaypoint.position, previousFrameLeaderPosition.position) > positionThreshold;
-        if (!leaderIsMoving) return;
-
-        timer += Time.deltaTime;
-        float currentTime = timer;
-
-        // update each follower
         for (int i = 0; i < followerList.Count; i++)
         {
-            // get current waypoint at timestamp
-            float targetTime = currentTime - ((i + 1) * _followerDistance);
-            Waypoint targetPosition = GetPositionAtTime(targetTime);
-            Vector2 currentFollowerPos = followerList[i].transform.position;
+            Follower follower = followerList[i];
+            if (follower == null || arranging.Contains(follower)) continue;
 
-            // only move if the distance is significant enough
-            if (Vector2.Distance(currentFollowerPos, targetPosition.position) > 0.001f)
-            {
-                // smoothing
-                Vector2 smoothedPosition = Vector2.Lerp(currentFollowerPos, targetPosition.position, Time.deltaTime * _lerpCorrection);
-                followerList[i].transform.position = new Vector3(smoothedPosition.x, smoothedPosition.y);
-                followerList[i].direction = targetPosition.direction;
-            }
+            Vector2 target = AlignToLeader(SampleTrail(SlotDistance(i), out EDirection? facing));
+            Vector2 current = follower.transform.position;
+
+            if (facing.HasValue) follower.direction = facing.Value;
+
+            // Only ever set IsMoving to true here: Follower keeps it true for a moment, so a frame where the
+            // leader happens not to move doesn't snap the walk animation back to idle
+            if ((target - current).sqrMagnitude <= MOVING_THRESHOLD * MOVING_THRESHOLD) continue;
+
+            follower.IsMoving = true;
+            follower.transform.position = new Vector3(target.x, target.y, follower.transform.position.z);
         }
     }
 
-    private Waypoint GetPositionAtTime(float targetTime)
-    {
-        // if target time is newer than our newest record
-        if (targetTime >= timeHistory[0]) return positionHistory[0];
+    #region - Joining -
 
-        // if target time is older than our oldest record
-        if (targetTime <= timeHistory[timeHistory.Count - 1]) return positionHistory[positionHistory.Count - 1];
-
-        // interpolate between two positions
-        for (int i = 0; i < timeHistory.Count - 1; i++)
-        {
-            if (targetTime <= timeHistory[i] && targetTime >= timeHistory[i + 1])
-            {
-                float timeDiff = timeHistory[i] - timeHistory[i + 1];
-                if (timeDiff == 0) return positionHistory[i];
-
-                float t = (timeHistory[i] - targetTime) / timeDiff;
-                return new Waypoint() { position = Vector2.Lerp(positionHistory[i].position, positionHistory[i + 1].position, t), direction = positionHistory[i].direction };
-            }
-        }
-
-        // fallback to last position
-        return positionHistory[positionHistory.Count - 1];
-    }
-
+    /// <summary>
+    /// Adds a follower to the end of the line instantly (no walking). Prefer JoinRoutine for in-game joins.
+    /// </summary>
     public void AddFollower(Follower newFollower)
     {
+        if (newFollower == null || followerList.Contains(newFollower)) return;
+
+        newFollower.followManager = this;
         followerList.Add(newFollower);
+        EnsureTrailLength(SlotDistance(followerList.Count - 1));
     }
 
     public void RemoveFollower(Follower follower)
     {
         followerList.Remove(follower);
+        arranging.Remove(follower);
+    }
+
+    /// <summary>
+    /// Adds a follower to the end of the line and walks them to their place in it. Anyone already in the party
+    /// who isn't standing in their place (e.g. still stacked on the leader after a room change) walks into
+    /// place at the same time. Yields until everyone has arrived.
+    /// </summary>
+    public IEnumerator JoinRoutine(Follower newFollower)
+    {
+        if (newFollower == null || followerList.Contains(newFollower)) yield break;
+
+        newFollower.followManager = this;
+        followerList.Add(newFollower);
+
+        // Make sure the trail reaches the new last place in line, even if the leader hasn't walked that far yet
+        EnsureTrailLength(SlotDistance(followerList.Count - 1));
+
+        float speed = _joinWalkSpeed > 0f ? _joinWalkSpeed : leader.WalkSpeed;
+        var walks = new List<Coroutine>();
+
+        for (int i = 0; i < followerList.Count; i++)
+        {
+            Follower follower = followerList[i];
+            if (follower == null) continue;
+
+            Vector2 slot = AlignToLeader(SampleTrail(SlotDistance(i), out _));
+            bool needsToMove = follower == newFollower || Vector2.Distance(follower.transform.position, slot) > MIN_RECORD_DISTANCE;
+            if (!needsToMove) continue;
+
+            arranging.Add(follower);
+            walks.Add(StartCoroutine(WalkToSlotRoutine(follower, i, speed)));
+        }
+
+        foreach (Coroutine walk in walks)
+        {
+            yield return walk;
+        }
+    }
+
+    private IEnumerator WalkToSlotRoutine(Follower follower, int index, float speed)
+    {
+        Vector2 slot = AlignToLeader(SampleTrail(SlotDistance(index), out EDirection? slotFacing));
+
+        // Pick one facing for the whole walk so a diagonal walk doesn't flip between two directions
+        follower.direction = DominantDirection(slot - (Vector2)follower.transform.position, follower.direction);
+
+        while (follower != null && Vector2.Distance(follower.transform.position, slot) > MOVING_THRESHOLD)
+        {
+            Vector2 next = Vector2.MoveTowards(follower.transform.position, slot, speed * Time.deltaTime);
+
+            follower.IsMoving = true;
+            follower.transform.position = new Vector3(next.x, next.y, follower.transform.position.z);
+
+            yield return null;
+        }
+
+        if (follower == null) yield break;
+
+        // Arrived: face the way the line is facing so the first step afterwards looks natural
+        follower.direction = slotFacing ?? leader.Direction;
+        follower.IsMoving = false;
+        arranging.Remove(follower);
+    }
+
+    #endregion
+
+    #region - Trail -
+
+    private float SlotDistance(int followerIndex) => (followerIndex + 1) * _followerSpacing;
+
+    /// <summary>
+    /// Returns the point the given walking distance behind the leader along the trail, and the way the leader
+    /// was facing when it walked through there. Beyond the end of the trail it clamps to the trail's last point
+    /// and returns no facing.
+    /// </summary>
+    private Vector2 SampleTrail(float distance, out EDirection? facing)
+    {
+        Vector2 newer = LeaderPosition;
+        EDirection newerFacing = leader.Direction;
+        float remaining = distance;
+
+        for (int i = 0; i < trail.Count; i++)
+        {
+            TrailPoint older = trail[i];
+            float segmentLength = Vector2.Distance(newer, older.position);
+
+            if (segmentLength > 0f && remaining <= segmentLength)
+            {
+                // The facing recorded at the newer end is the input the leader held while walking this segment
+                facing = newerFacing;
+                return Vector2.Lerp(newer, older.position, remaining / segmentLength);
+            }
+
+            remaining -= segmentLength;
+            newer = older.position;
+            newerFacing = older.direction;
+        }
+
+        facing = null;
+        return newer;
+    }
+
+    /// <summary>
+    /// Rounds a follower position so its offset from the leader is a whole number of pixels. The leader and
+    /// followers then cross pixel boundaries on the same frames instead of shimmering against each other.
+    /// </summary>
+    private Vector2 AlignToLeader(Vector2 position)
+    {
+        if (_pixelsPerUnit <= 0f) return position;
+
+        Vector2 offset = position - LeaderPosition;
+        offset.x = Mathf.Round(offset.x * _pixelsPerUnit) / _pixelsPerUnit;
+        offset.y = Mathf.Round(offset.y * _pixelsPerUnit) / _pixelsPerUnit;
+        return LeaderPosition + offset;
+    }
+
+    private float TrailLength()
+    {
+        float length = 0f;
+        Vector2 newer = LeaderPosition;
+
+        foreach (TrailPoint older in trail)
+        {
+            length += Vector2.Distance(newer, older.position);
+            newer = older.position;
+        }
+
+        return length;
+    }
+
+    /// <summary>
+    /// Extends the tail of the trail until it is at least `length` long, continuing in the direction the trail
+    /// was already heading (or straight behind the leader if there's no trail yet).
+    /// </summary>
+    private void EnsureTrailLength(float length)
+    {
+        if (trail.Count == 0) trail.Add(new TrailPoint(LeaderPosition, leader.Direction));
+
+        float missing = length - TrailLength();
+        if (missing <= 0f) return;
+
+        TrailPoint tail = trail[trail.Count - 1];
+        Vector2 beforeTail = trail.Count > 1 ? trail[trail.Count - 2].position : LeaderPosition;
+        Vector2 outward = tail.position - beforeTail;
+
+        EDirection facing = tail.direction;
+        if (outward.sqrMagnitude < 0.0001f)
+        {
+            // No path walked yet: line up straight behind the leader, facing the same way
+            outward = -leader.Direction.ToVector();
+            facing = leader.Direction;
+            trail[trail.Count - 1] = new TrailPoint(tail.position, facing);
+        }
+
+        trail.Add(new TrailPoint(tail.position + outward.normalized * missing, facing));
+    }
+
+    private void TrimTrail()
+    {
+        float keepLength = SlotDistance(followerList.Count - 1) + TRAIL_MARGIN;
+        float length = 0f;
+        Vector2 newer = LeaderPosition;
+
+        for (int i = 0; i < trail.Count; i++)
+        {
+            length += Vector2.Distance(newer, trail[i].position);
+            newer = trail[i].position;
+
+            if (length > keepLength)
+            {
+                // Keep this point (it covers the needed length) and drop everything older
+                int removeFrom = i + 1;
+                if (removeFrom < trail.Count) trail.RemoveRange(removeFrom, trail.Count - removeFrom);
+                return;
+            }
+        }
+    }
+
+    private static EDirection DominantDirection(Vector2 delta, EDirection fallback)
+    {
+        if (delta.sqrMagnitude < 0.000001f) return fallback;
+
+        if (Mathf.Abs(delta.x) >= Mathf.Abs(delta.y))
+            return delta.x > 0f ? EDirection.Right : EDirection.Left;
+
+        return delta.y > 0f ? EDirection.Up : EDirection.Down;
+    }
+
+    #endregion
+
+    private void OnDrawGizmosSelected()
+    {
+        if (trail.Count == 0 || leader == null) return;
+
+        Gizmos.color = Color.cyan;
+        Vector2 newer = LeaderPosition;
+        foreach (TrailPoint older in trail)
+        {
+            Gizmos.DrawLine(newer, older.position);
+            newer = older.position;
+        }
+
+        Gizmos.color = Color.magenta;
+        for (int i = 0; i < followerList.Count; i++)
+        {
+            Gizmos.DrawWireSphere(SampleTrail(SlotDistance(i), out _), 0.15f);
+        }
     }
 }

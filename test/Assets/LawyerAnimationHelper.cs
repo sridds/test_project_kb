@@ -38,9 +38,12 @@ public class LawyerAnimationHelper : MonoBehaviour
 
     void Update()
     {
-        UnitMovement movement = _follower.followManager.leader;
+        // Not in the party yet (no manager) means no leader to read run speed from
+        UnitMovement leader = _follower.followManager != null ? _follower.followManager.leader : null;
+        bool isRunning = leader != null && leader.IsRunning;
 
-        if (movement.IsMoving)
+        // Use the follower's own movement so walking into the line animates even while the leader stands still
+        if (_follower.IsMoving)
         {
             if(lastDirection != _follower.direction)
             {
@@ -50,7 +53,7 @@ public class LawyerAnimationHelper : MonoBehaviour
 
             walkSprites = GetWalkSpritesFromDirection();
 
-            if(timer > (movement.IsRunning ? _runSpriteTime : _walkSpriteTime))
+            if(timer > (isRunning ? _runSpriteTime : _walkSpriteTime))
             {
                 index++;
                 index %= walkSprites.Length;
@@ -62,11 +65,14 @@ public class LawyerAnimationHelper : MonoBehaviour
         }
         else
         {
+            // Keep facing up to date while standing (e.g. turning to face the line after joining)
+            walkSprites = GetWalkSpritesFromDirection();
+
             if(index == 1 || index == 3)
             {
                 timer += Time.deltaTime;
 
-                if (timer > (movement.IsRunning ? _runSpriteTime : _walkSpriteTime))
+                if (timer > (isRunning ? _runSpriteTime : _walkSpriteTime))
                 {
                     index = 0;
                     timer = 0.0f;
