@@ -1,63 +1,137 @@
 using UnityEngine;
-using UnityEngine.UI;
 using TMPro;
-using UnityEngine.SceneManagement;
+using Hank.Core.Systems;
 
 public class MainMenu : MonoBehaviour
 {
-    [SerializeField]
-    private int _sceneIndex;
+    private const int ContinueIndex = 0;
+    private const int NewGameIndex = 1;
+
     [SerializeField]
     private TextMeshProUGUI _continueText;
-    [SerializeField]
+    [SerializeField, Tooltip("Label for the New Game option (this used to be the Reset option)")]
     private TextMeshProUGUI _resetText;
 
-    int index = 0;
+    [Header("Settings")]
+    [SerializeField, Tooltip("Seconds of ignored input after the menu appears, so a held key doesn't pick an option")]
+    private float _inputDelay = 0.2f;
+    [SerializeField]
+    private string _newGameLabel = "NEW GAME";
+    [SerializeField]
+    private string _confirmOverwriteLabel = "OVERWRITE SAVE?";
 
-    void Update()
+    [Header("Colors")]
+    [SerializeField]
+    private Color _selectedColor = Color.yellow;
+    [SerializeField]
+    private Color _unselectedColor = Color.gray;
+    [SerializeField]
+    private Color _disabledColor = new Color(0.3f, 0.3f, 0.3f);
+
+    private int index = NewGameIndex;
+    private bool hasSave;
+    private bool confirmingOverwrite;
+    private float inputTimer;
+
+    private void Start()
     {
-        GetInput();
-        UpdateSelected(); 
-
-        if(Input.GetKeyDown(KeyCode.Z))
+        if (GameManager.Instance == null)
         {
-            // delete data
-            if (index == 1)
-            {
-                Debug.Log("Deleted save data!");
-                SaveManager.DeleteData();
-            }
-            SceneManager.LoadScene(_sceneIndex);
+            Debug.LogError($"[{nameof(MainMenu)}] No GameManager found. Start the game from the Bootstrap scene (or turn on Tools > Hank > Always Start From Bootstrap).");
+            enabled = false;
+            return;
         }
+
+        GameManager.Instance.EnterMainMenu();
+
+        hasSave = SaveManager.DoesSaveFileExist();
+        index = hasSave ? ContinueIndex : NewGameIndex;
+        _resetText.text = _newGameLabel;
+
+        UpdateSelected();
+    }
+
+    private void Update()
+    {
+        if (inputTimer < _inputDelay)
+        {
+            inputTimer += Time.unscaledDeltaTime;
+            return;
+        }
+
+        if (IsBusy()) return;
+
+        GetInput();
+
+        if (Input.GetKeyDown(KeyCode.Z))
+        {
+            Confirm();
+        }
+
+        UpdateSelected();
+    }
+
+    // Ignore input while a scene transition runs or after an option was picked
+    private bool IsBusy()
+    {
+        if (GameManager.Instance.GameState != GameManager.EGameState.MainMenu) return true;
+        return SceneLoader.instance != null && SceneLoader.instance.isTransitioning;
     }
 
     private void GetInput()
     {
-        if (Input.GetKeyDown(KeyCode.RightArrow))
+        bool moved = Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.LeftArrow);
+
+        // Continue can't be selected without a save, so there's nothing to move between
+        if (moved && hasSave)
         {
-            index++;
-            index %= 2;
+            index = index == ContinueIndex ? NewGameIndex : ContinueIndex;
         }
 
-        else if (Input.GetKeyDown(KeyCode.LeftArrow))
+        if (moved || Input.GetKeyDown(KeyCode.X))
         {
-            index--;
-
-            if (index < 0) index = 1;
+            CancelOverwrite();
         }
+    }
+
+    private void Confirm()
+    {
+        if (index == ContinueIndex)
+        {
+            if (!GameManager.Instance.ContinueGame())
+            {
+                // The save is missing or unreadable: refresh so the menu reflects that
+                hasSave = SaveManager.DoesSaveFileExist();
+                if (!hasSave) index = NewGameIndex;
+            }
+            return;
+        }
+
+        // Starting a new game deletes the save, so ask first
+        if (hasSave && !confirmingOverwrite)
+        {
+            confirmingOverwrite = true;
+            _resetText.text = _confirmOverwriteLabel;
+            return;
+        }
+
+        CancelOverwrite();
+        GameManager.Instance.NewGame();
+    }
+
+    private void CancelOverwrite()
+    {
+        if (!confirmingOverwrite) return;
+
+        confirmingOverwrite = false;
+        _resetText.text = _newGameLabel;
     }
 
     private void UpdateSelected()
     {
-        if(index == 0)
-        {
-            _continueText.color = Color.yellow;
-            _resetText.color = Color.gray;
-        }
-        else if(index == 1)
-        {
-            _continueText.color = Color.gray;
-            _resetText.color = Color.yellow;
-        }
+        if (!hasSave) _continueText.color = _disabledColor;
+        else _continueText.color = index == ContinueIndex ? _selectedColor : _unselectedColor;
+
+        _resetText.color = index == NewGameIndex ? _selectedColor : _unselectedColor;
     }
 }

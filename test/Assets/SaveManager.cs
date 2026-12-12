@@ -5,30 +5,36 @@ using UnityEngine;
 
 public class SaveManager
 {
-    public static string SaveFilePath() => Application.persistentDataPath + "/save" + ".save";
+    public static string SaveFilePath() => Path.Combine(Application.persistentDataPath, "save.save");
     public static bool DoesSaveFileExist() => File.Exists(SaveFilePath());
 
     public static void DeleteData()
     {
+        if (!DoesSaveFileExist()) return;
+
         Debug.Log("Deleting save data");
         File.Delete(SaveFilePath());
     }
 
     public static bool Save(SaveData data)
     {
+        string path = SaveFilePath();
+        string tempPath = path + ".tmp";
+
         try
         {
-            // Delete file if it exists already
-            if (File.Exists(SaveFilePath()))
-            {
-                Debug.Log("Data exists. Replacing old file");
-                File.Delete(SaveFilePath());
-            }
-
+            // Write to a temp file first, then swap it in, so a crash mid-write never destroys the old save
             Debug.Log("Writing to file");
-            using FileStream stream = File.Create(SaveFilePath());
-            stream.Close();
-            File.WriteAllText(SaveFilePath(), JsonConvert.SerializeObject(data));
+            File.WriteAllText(tempPath, JsonConvert.SerializeObject(data));
+
+            if (File.Exists(path))
+            {
+                File.Replace(tempPath, path, null);
+            }
+            else
+            {
+                File.Move(tempPath, path);
+            }
 
             return true;
         }
@@ -55,7 +61,7 @@ public class SaveManager
         catch (Exception e)
         {
             Debug.LogError($"Failed to load save data: {e.Message} {e.StackTrace}");
-            throw e;
+            throw;
         }
     }
 }
@@ -65,7 +71,8 @@ public class SaveData
 {
     public float hankPositionX;
     public float hankPositionY;
-    public int currentSceneIndex;
+    public string sceneGroupName;   // SceneLoader group the save was made in
+    public int currentSceneIndex;   // kept so older save files still load
     public int roomIndex;
 
     public PartySaveData partySaveData;

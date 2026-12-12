@@ -35,10 +35,19 @@ namespace Hank.UI
 
         private void Awake()
         {
-            if (Instance == null) Instance = this;
-            else Destroy(gameObject);
+            // Meant to live in the Bootstrap scene, which never unloads, so no DontDestroyOnLoad needed
+            if (Instance != null && Instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
 
-            DontDestroyOnLoad(this);
+            Instance = this;
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
         }
 
         private void Update()
