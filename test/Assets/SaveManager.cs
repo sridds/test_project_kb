@@ -73,7 +73,8 @@ public class SaveData
     public float hankPositionY;
     public string sceneGroupName;   // SceneLoader group the save was made in
     public int currentSceneIndex;   // kept so older save files still load
-    public int roomIndex;
+    public int roomIndex;           // kept so older save files still load; rooms are saved by roomId now
+    public string roomId;           // Room.RoomId of the room the player saved in
 
     public PartySaveData partySaveData;
     public PartyMemberSaveData[] partyMemberSaveData;

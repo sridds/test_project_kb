@@ -61,8 +61,8 @@ public class GameManager : MonoBehaviour
 
         Instance = this;
 
-        // Played a gameplay scene directly with the bootstrapper turned off: load the save now,
-        // in Awake, so RoomManager.Start can already see it
+        // Played a gameplay scene directly with the bootstrapper turned off: load the save now
+        // so Start can put the player back where they saved
         if (!Bootstrapper.IsActive)
         {
             Debug.LogWarning($"[{nameof(GameManager)}] Started without the Bootstrap scene. Scene loading and the main menu won't work this session.");
@@ -74,7 +74,7 @@ public class GameManager : MonoBehaviour
     {
         if (Instance != this || Bootstrapper.IsActive) return;
 
-        ApplySaveToScene();
+        EnterGameplayWorld();
         ChangeGameState(EGameState.Playing);
     }
 
@@ -158,7 +158,8 @@ public class GameManager : MonoBehaviour
         activeSaveData = new SaveData();
         isContinuing = false;
 
-        RunTransition(SceneLoader.instance.menuGroup, null, EGameState.MainMenu);
+        // The room would go with the gameplay scene anyway; this also clears the RoomManager's reference to it
+        RunTransition(SceneLoader.instance.menuGroup, () => { if (RoomManager.Instance != null) RoomManager.Instance.UnloadCurrentRoom(); }, EGameState.MainMenu);
     }
 
     private void BeginGameplay()
@@ -172,7 +173,7 @@ public class GameManager : MonoBehaviour
             Debug.LogWarning($"[{nameof(GameManager)}] Save was made in scene group \"{savedGroup}\", but only \"{loader.gameplayGroup.sceneGroupName}\" exists. Loading that instead.");
         }
 
-        RunTransition(loader.gameplayGroup, ApplySaveToScene, EGameState.Playing);
+        RunTransition(loader.gameplayGroup, EnterGameplayWorld, EGameState.Playing);
     }
 
     private bool CanStartTransition()
@@ -237,11 +238,22 @@ public class GameManager : MonoBehaviour
         }
     }
 
-    // Restores whatever the loaded scenes need from the save. The room is restored by RoomManager.Start,
-    // which has already run by the time this is called.
-    private void ApplySaveToScene()
+    // Runs once the gameplay scenes have loaded, while the screen is still black: loads the room
+    // (the saved one when continuing, otherwise the starting room) and restores the player's position.
+    private void EnterGameplayWorld()
     {
-        if (!isContinuing) return;
+        RoomManager rooms = RoomManager.Instance;
+        if (rooms == null)
+        {
+            Debug.LogError($"[{nameof(GameManager)}] No RoomManager exists, so no room was loaded. Add the RoomManager prefab to the Bootstrapper's dependencies and start from the Bootstrap scene.");
+        }
+        else if (!rooms.LoadStartingRoom(isContinuing ? activeSaveData.roomId : null))
+        {
+            return;
+        }
+
+        // The saved position only makes sense in the saved room; an older save without a room id starts fresh
+        if (!isContinuing || rooms == null || string.IsNullOrEmpty(activeSaveData.roomId) || rooms.CurrentRoomId != activeSaveData.roomId) return;
 
         UnitMovement leader = FindFirstObjectByType<UnitMovement>();
         if (leader == null)
@@ -260,11 +272,11 @@ public class GameManager : MonoBehaviour
     public void ActivateSavePoint()
     {
         UnitMovement movement = FindFirstObjectByType<UnitMovement>();
-        RoomManager roomManager = FindFirstObjectByType<RoomManager>();
+        RoomManager roomManager = RoomManager.Instance;
 
-        if (movement == null || roomManager == null)
+        if (movement == null || roomManager == null || roomManager.CurrentRoom == null)
         {
-            Debug.LogError($"[{nameof(GameManager)}] Can't save: no leader (UnitMovement) or RoomManager in the loaded scenes.");
+            Debug.LogError($"[{nameof(GameManager)}] Can't save: no leader (UnitMovement), RoomManager or loaded room.");
             return;
         }
 
@@ -276,7 +288,7 @@ public class GameManager : MonoBehaviour
         SceneGroup activeGroup = SceneLoader.instance != null ? SceneLoader.instance.manager.activeSceneGroup : null;
         activeSaveData.sceneGroupName = activeGroup != null ? activeGroup.sceneGroupName : string.Empty;
         activeSaveData.currentSceneIndex = SceneManager.GetActiveScene().buildIndex;
-        activeSaveData.roomIndex = roomManager.CurrentRoomIndex;
+        activeSaveData.roomId = roomManager.CurrentRoomId;
 
         // Record who is currently in the party, aswell as their positions in the world
         // Save flag list
