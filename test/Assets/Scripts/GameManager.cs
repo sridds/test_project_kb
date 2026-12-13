@@ -158,8 +158,16 @@ public class GameManager : MonoBehaviour
         activeSaveData = new SaveData();
         isContinuing = false;
 
-        // The room would go with the gameplay scene anyway; this also clears the RoomManager's reference to it
-        RunTransition(SceneLoader.instance.menuGroup, () => { if (RoomManager.Instance != null) RoomManager.Instance.UnloadCurrentRoom(); }, EGameState.MainMenu);
+        // The room and the party's field objects go with the gameplay scene anyway; this also clears the
+        // global managers' references to them
+        RunTransition(SceneLoader.instance.menuGroup, LeaveGameplayWorld, EGameState.MainMenu);
+    }
+
+    private void LeaveGameplayWorld()
+    {
+        if (RoomManager.Instance != null) RoomManager.Instance.UnloadCurrentRoom();
+        if (FollowerManager.Instance != null) FollowerManager.Instance.ResetAll();
+        if (Party.Instance != null) Party.Instance.ResetParty();
     }
 
     private void BeginGameplay()
@@ -238,10 +246,14 @@ public class GameManager : MonoBehaviour
         }
     }
 
-    // Runs once the gameplay scenes have loaded, while the screen is still black: loads the room
-    // (the saved one when continuing, otherwise the starting room) and restores the player's position.
+    // Runs once the gameplay scenes have loaded, while the screen is still black: spawns the party (Hank alone on a
+    // new game, the saved leader and followers when continuing), loads the room (the saved one when continuing,
+    // otherwise the starting room) and restores the player's position.
     private void EnterGameplayWorld()
     {
+        // Spawn the party first: loading the room places the leader at its spawn point
+        SpawnParty();
+
         RoomManager rooms = RoomManager.Instance;
         if (rooms == null)
         {
@@ -255,23 +267,50 @@ public class GameManager : MonoBehaviour
         // The saved position only makes sense in the saved room; an older save without a room id starts fresh
         if (!isContinuing || rooms == null || string.IsNullOrEmpty(activeSaveData.roomId) || rooms.CurrentRoomId != activeSaveData.roomId) return;
 
-        UnitMovement leader = FindFirstObjectByType<UnitMovement>();
+        UnitMovement leader = FindLeader();
         if (leader == null)
         {
             Debug.LogWarning($"[{nameof(GameManager)}] No leader (UnitMovement) in the loaded scenes. Couldn't restore the player position.");
             return;
         }
 
-        leader.transform.position = new Vector3(activeSaveData.hankPositionX, activeSaveData.hankPositionY, leader.transform.position.z);
+        Vector2 savedPosition = new Vector2(activeSaveData.hankPositionX, activeSaveData.hankPositionY);
+        leader.transform.position = new Vector3(savedPosition.x, savedPosition.y, leader.transform.position.z);
 
-        // Snap followers onto the leader so they don't trail in from the scene's default spot
-        FollowerManager followers = FindFirstObjectByType<FollowerManager>();
-        if (followers != null) followers.Clear();
+        // Keep the physics body in step so interpolation doesn't drag the leader back for a frame
+        if (leader.TryGetComponent(out Rigidbody2D body)) body.position = savedPosition;
+
+        // Snap followers onto the leader so they don't trail in from the room's spawn point
+        if (FollowerManager.Instance != null) FollowerManager.Instance.Clear();
+    }
+
+    private void SpawnParty()
+    {
+        Party party = Party.Instance;
+        if (party == null)
+        {
+            Debug.LogError($"[{nameof(GameManager)}] No Party exists, so nobody was spawned. Add the Party prefab to the Bootstrapper's dependencies and start from the Bootstrap scene.");
+            return;
+        }
+
+        // Followers from a previous session are gone with their scene; start the line from scratch
+        if (FollowerManager.Instance != null) FollowerManager.Instance.ResetAll();
+
+        // Spawn at the origin; the room load right after moves everyone to the right spot
+        if (isContinuing) party.LoadFromSave(activeSaveData, Vector2.zero);
+        else party.StartNewGame(Vector2.zero);
+    }
+
+    // The FollowerManager knows who leads; fall back to a search for scenes played without the bootstrapper
+    private static UnitMovement FindLeader()
+    {
+        if (FollowerManager.Instance != null && FollowerManager.Instance.Leader != null) return FollowerManager.Instance.Leader;
+        return FindFirstObjectByType<UnitMovement>();
     }
 
     public void ActivateSavePoint()
     {
-        UnitMovement movement = FindFirstObjectByType<UnitMovement>();
+        UnitMovement movement = FindLeader();
         RoomManager roomManager = RoomManager.Instance;
 
         if (movement == null || roomManager == null || roomManager.CurrentRoom == null)
@@ -290,7 +329,10 @@ public class GameManager : MonoBehaviour
         activeSaveData.currentSceneIndex = SceneManager.GetActiveScene().buildIndex;
         activeSaveData.roomId = roomManager.CurrentRoomId;
 
-        // Record who is currently in the party, aswell as their positions in the world
+        // Record who is in the party, who leads and who is following (in line order)
+        if (Party.Instance != null) Party.Instance.WriteToSave(activeSaveData);
+        else Debug.LogWarning($"[{nameof(GameManager)}] No Party exists, so party members weren't saved.");
+
         // Save flag list
         // Save value lists
 

@@ -3,7 +3,7 @@ using UnityEngine;
 
 public class CameraController : MonoBehaviour
 {
-    [SerializeField]
+    [SerializeField, Tooltip("Optional. Empty follows whoever the FollowerManager says is leading (the leader is spawned at runtime).")]
     private Transform _cameraFollowTarget;
 
     [SerializeField]
@@ -15,9 +15,25 @@ public class CameraController : MonoBehaviour
     private Bounds roomBounds;
 
 
+    private Transform FollowTarget
+    {
+        get
+        {
+            if (_cameraFollowTarget != null) return _cameraFollowTarget;
+
+            FollowerManager followers = FollowerManager.Instance;
+            return followers != null && followers.Leader != null ? followers.Leader.transform : null;
+        }
+    }
+
+    public void SetFollowTarget(Transform target) => _cameraFollowTarget = target;
+
     private void LateUpdate()
     {
-        Vector3 targetPos = new Vector3(_cameraFollowTarget.position.x, _cameraFollowTarget.position.y, -10);
+        Transform target = FollowTarget;
+        if (target == null) return;
+
+        Vector3 targetPos = new Vector3(target.position.x, target.position.y, -10);
         Vector2 camBounds = _cameraBounds / 16.0f;
 
         targetPos.x = Mathf.Clamp(targetPos.x, roomBounds.min.x + camBounds.x / 2.0f, roomBounds.max.x - camBounds.x / 2.0f);

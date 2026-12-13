@@ -39,7 +39,7 @@ public class LawyerAnimationHelper : MonoBehaviour
     void Update()
     {
         // Not in the party yet (no manager) means no leader to read run speed from
-        UnitMovement leader = _follower.followManager != null ? _follower.followManager.leader : null;
+        UnitMovement leader = _follower.followManager != null ? _follower.followManager.Leader : null;
         bool isRunning = leader != null && leader.IsRunning;
 
         // Use the follower's own movement so walking into the line animates even while the leader stands still

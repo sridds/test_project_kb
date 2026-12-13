@@ -3,7 +3,11 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// Makes party members trail behind the leader along the exact path the leader walked.
+/// Makes followers trail behind the leader along the exact path the leader walked.
+///
+/// Global: created once by the Bootstrapper and lives in the Bootstrap scene. The leader and the followers live in
+/// the gameplay scene and are handed to it at runtime (SetLeader / AddFollower / JoinRoutine). Following is
+/// independent of the Party: anything with a Follower component can follow, party member or not.
 ///
 /// The leader's path is recorded as a trail of points (newest first), each remembering which way the leader
 /// was facing there. Follower i stands at a fixed walking distance of (i + 1) * spacing behind the leader along
@@ -12,6 +16,8 @@ using UnityEngine;
 /// </summary>
 public class FollowerManager : MonoBehaviour
 {
+    public static FollowerManager Instance { get; private set; }
+
     private const float MIN_RECORD_DISTANCE = 0.02f;   // leader must move this far before a new trail point is recorded
     private const float TRAIL_MARGIN = 1.0f;           // extra trail kept past the last follower
     private const float MOVING_THRESHOLD = 0.0001f;
@@ -29,17 +35,17 @@ public class FollowerManager : MonoBehaviour
     }
 
     [Header("Modifiers")]
-    [SerializeField, Tooltip("Walking distance (world units) between each party member along the leader's path")]
+    [SerializeField, Tooltip("Walking distance (world units) between each follower along the leader's path")]
     private float _followerSpacing = 1.9f;
 
-    [SerializeField, Tooltip("How fast a new member walks to their place in line. 0 uses the leader's walk speed.")]
+    [SerializeField, Tooltip("How fast a new follower walks to their place in line. 0 uses the leader's walk speed.")]
     private float _joinWalkSpeed = 0f;
 
     [SerializeField, Tooltip("Keeps each follower a whole number of pixels away from the leader so they don't shimmer against it. Match the Pixel Perfect Camera's Assets PPU; 0 turns it off.")]
     private float _pixelsPerUnit = 16f;
 
-    public UnitMovement leader;
-    public List<Follower> followerList = new List<Follower>();
+    private UnitMovement leader;
+    private readonly List<Follower> followerList = new List<Follower>();
 
     // Leader's path, newest point first. The leader's current position is always the implicit head of the trail.
     private readonly List<TrailPoint> trail = new List<TrailPoint>();
@@ -47,26 +53,75 @@ public class FollowerManager : MonoBehaviour
     // Followers currently being walked into place by a coroutine; normal following leaves them alone
     private readonly HashSet<Follower> arranging = new HashSet<Follower>();
 
+    #region - Accessors -
     public float FollowerSpacing => _followerSpacing;
+    public UnitMovement Leader => leader;
+    public bool HasLeader => leader != null;
+
+    /// <summary>
+    /// Everyone following the leader, in line order (first is right behind the leader)
+    /// </summary>
+    public IReadOnlyList<Follower> Followers => followerList;
+    #endregion
 
     private Vector2 LeaderPosition => leader.transform.position;
 
-    private void Start()
+    // Statics survive play sessions when domain reload is turned off, so reset them on every Play
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics() => Instance = null;
+
+    private void Awake()
     {
-        if (leader == null)
+        if (Instance != null && Instance != this)
         {
-            Debug.LogError($"[{nameof(FollowerManager)}] No leader assigned.");
-            enabled = false;
+            Debug.LogWarning($"[{nameof(FollowerManager)}] A second FollowerManager was found on \"{name}\" in \"{gameObject.scene.name}\". Removing it. The FollowerManager is created by the Bootstrapper; remove this one from the scene.");
+            Destroy(this);
             return;
         }
 
+        Instance = this;
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance == this) Instance = null;
+    }
+
+    #region - Leader -
+
+    /// <summary>
+    /// Makes this unit the one everyone follows. The current followers stack on the new leader.
+    /// Pass null to stop following anyone (followers stay where they are).
+    /// </summary>
+    public void SetLeader(UnitMovement newLeader)
+    {
+        if (newLeader == leader) return;
+
+        leader = newLeader;
+        trail.Clear();
+
+        if (leader != null) Clear();
+    }
+
+    /// <summary>
+    /// Drops the leader and every follower. Used when leaving gameplay (their objects unload with the scene).
+    /// </summary>
+    public void ResetAll()
+    {
+        StopAllCoroutines();
+        arranging.Clear();
+
         foreach (Follower follower in followerList)
         {
-            if (follower != null) follower.followManager = this;
+            if (follower != null) follower.followManager = null;
         }
 
-        Clear();
+        followerList.Clear();
+        trail.Clear();
+        leader = null;
     }
+
+    #endregion
 
     /// <summary>
     /// Forgets the path walked so far and stacks every follower on the leader (used after room transitions).
@@ -75,6 +130,8 @@ public class FollowerManager : MonoBehaviour
     public void Clear()
     {
         trail.Clear();
+        if (leader == null) return;
+
         trail.Add(new TrailPoint(LeaderPosition, leader.Direction));
 
         foreach (Follower follower in followerList)
@@ -89,6 +146,11 @@ public class FollowerManager : MonoBehaviour
 
     private void LateUpdate()
     {
+        // Followers in an unloaded scene are gone; drop them so they don't hold a place in line
+        followerList.RemoveAll(follower => follower == null);
+
+        if (leader == null) return;
+
         // Runs after physics (and Rigidbody interpolation) has moved the leader this frame
         RecordLeaderPosition();
         UpdateFollowerPositions();
@@ -135,23 +197,36 @@ public class FollowerManager : MonoBehaviour
 
         newFollower.followManager = this;
         followerList.Add(newFollower);
-        EnsureTrailLength(SlotDistance(followerList.Count - 1));
+
+        if (leader != null) EnsureTrailLength(SlotDistance(followerList.Count - 1));
     }
 
     public void RemoveFollower(Follower follower)
     {
+        if (follower == null) return;
+
         followerList.Remove(follower);
         arranging.Remove(follower);
+        if (follower.followManager == this) follower.followManager = null;
     }
 
+    public bool IsFollowing(Follower follower) => follower != null && followerList.Contains(follower);
+
     /// <summary>
-    /// Adds a follower to the end of the line and walks them to their place in it. Anyone already in the party
+    /// Adds a follower to the end of the line and walks them to their place in it. Anyone already following
     /// who isn't standing in their place (e.g. still stacked on the leader after a room change) walks into
-    /// place at the same time. Yields until everyone has arrived.
+    /// place at the same time. Yields until everyone has arrived. With no leader it just adds them.
     /// </summary>
     public IEnumerator JoinRoutine(Follower newFollower)
     {
         if (newFollower == null || followerList.Contains(newFollower)) yield break;
+
+        if (leader == null)
+        {
+            Debug.LogWarning($"[{nameof(FollowerManager)}] {newFollower.name} joined the line but there's no leader yet. They'll start following once one is set.");
+            AddFollower(newFollower);
+            yield break;
+        }
 
         newFollower.followManager = this;
         followerList.Add(newFollower);
@@ -188,7 +263,7 @@ public class FollowerManager : MonoBehaviour
         // Pick one facing for the whole walk so a diagonal walk doesn't flip between two directions
         follower.direction = DominantDirection(slot - (Vector2)follower.transform.position, follower.direction);
 
-        while (follower != null && Vector2.Distance(follower.transform.position, slot) > MOVING_THRESHOLD)
+        while (follower != null && leader != null && Vector2.Distance(follower.transform.position, slot) > MOVING_THRESHOLD)
         {
             Vector2 next = Vector2.MoveTowards(follower.transform.position, slot, speed * Time.deltaTime);
 
@@ -201,7 +276,7 @@ public class FollowerManager : MonoBehaviour
         if (follower == null) yield break;
 
         // Arrived: face the way the line is facing so the first step afterwards looks natural
-        follower.direction = slotFacing ?? leader.Direction;
+        follower.direction = slotFacing ?? (leader != null ? leader.Direction : follower.direction);
         follower.IsMoving = false;
         arranging.Remove(follower);
     }

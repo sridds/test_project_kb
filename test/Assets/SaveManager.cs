@@ -77,7 +77,9 @@ public class SaveData
     public string roomId;           // Room.RoomId of the room the player saved in
 
     public PartySaveData partySaveData;
-    public PartyMemberSaveData[] partyMemberSaveData;
+    public PartyMemberSaveData[] partyMemberSaveData;   // everyone in the party, in join order
+    public string leaderKey;                            // party member who leads (PartyDataObject asset name)
+    public string[] followerKeys;                       // party members following the leader, in line order
 }
 
 [System.Serializable]
@@ -97,5 +99,4 @@ public class PartyMemberSaveData
     public Armor[] armors;
     public Weapon equippedWeapon;
     public Weapon[] weapons;
-    public Vector2 worldPosition;
 }

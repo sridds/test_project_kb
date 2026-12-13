@@ -22,11 +22,11 @@ public class PartyMemberTestInteractable : Interactable
 
     private IEnumerator JoinRoutine()
     {
-        Party party = FindFirstObjectByType<Party>();
+        Party party = Party.Instance;
 
         if (hasJoined || _partyMember == null || party == null || party.IsInParty(_partyMember))
         {
-            if (party == null) Debug.LogError($"[{nameof(PartyMemberTestInteractable)}] No Party in the loaded scenes.");
+            if (party == null) Debug.LogError($"[{nameof(PartyMemberTestInteractable)}] No Party exists. Start the game from the Bootstrap scene.");
             isInteracting = false;
             yield break;
         }

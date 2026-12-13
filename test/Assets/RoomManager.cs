@@ -244,10 +244,13 @@ public class RoomManager : MonoBehaviour
     /// </summary>
     private static void PlaceParty(Vector2 position)
     {
-        GameObject leader = GameObject.FindWithTag("Leader");
+        FollowerManager followers = FollowerManager.Instance;
+
+        // The FollowerManager knows who leads; fall back to the tag for scenes played without the bootstrapper
+        GameObject leader = followers != null && followers.Leader != null ? followers.Leader.gameObject : GameObject.FindWithTag("Leader");
         if (leader == null)
         {
-            Debug.LogWarning($"[{nameof(RoomManager)}] No object tagged \"Leader\" in the loaded scenes. The party wasn't moved.");
+            Debug.LogWarning($"[{nameof(RoomManager)}] No leader exists. The party wasn't moved.");
             return;
         }
 
@@ -261,7 +264,6 @@ public class RoomManager : MonoBehaviour
             body.linearVelocity = Vector2.zero;
         }
 
-        FollowerManager followers = FindFirstObjectByType<FollowerManager>();
         if (followers != null) followers.Clear();
     }
 
