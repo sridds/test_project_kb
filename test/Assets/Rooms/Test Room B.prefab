@@ -812,7 +812,7 @@ MonoBehaviour:
   _roomId: test_room_b
   _collider: {fileID: 6288201339423970073}
   _defaultSpawn: {fileID: 8571532584447028772}
-  _musicPlayType: 1
+  _musicPlayType: 0
   _roomExclusiveMusic: {fileID: 11400000, guid: c901901d2399faa479b295cc1d8dcef6, type: 2}
   _hasEnteranceSound: 0
   _hasExitSound: 0

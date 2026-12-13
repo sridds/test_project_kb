@@ -9,11 +9,12 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: bbc7f977a43ad8f4d87399318b574934, type: 3}
-  m_Name: RoyBattle
+  m_Script: {fileID: 11500000, guid: 0c94cc73fb767f54d83390c9dcf72ba1, type: 3}
+  m_Name: Chef Blit
   m_EditorClassIdentifier: 
-  mainTrack: {fileID: 8300000, guid: 8af8cbe771be64f4b8f1dd2f458bc2bd, type: 3}
-  defaultPitch: 1.05
+  clips:
+  - {fileID: 8300000, guid: f9df848e000acd84998ba5cc894a091f, type: 3}
   volumeScale: 1
-  hasSpecialIntro: 0
-  intro: {fileID: 0}
+  randomizePitch: 0
+  pitchRange: {x: 0.6, y: 1}
+  defaultPitch: 1

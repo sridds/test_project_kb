@@ -178,7 +178,7 @@ MonoBehaviour:
   _soundSource: {fileID: 4429664308218014545}
   _musicSource: {fileID: 7811988362086486751}
   _defaultBattleMusic: {fileID: 11400000, guid: 484e53d50f13a734db1d60ba294fcfbd, type: 2}
-  _defaultAreaMusic: {fileID: 11400000, guid: 704e6b8b1f6188c4bb2b7cb18dabd728, type: 2}
+  _defaultAreaMusic: {fileID: 11400000, guid: b6df11a9c412bc1478ad24090ce4f31c, type: 2}
 --- !u!1 &3888883298195294645
 GameObject:
   m_ObjectHideFlags: 0
@@ -221,7 +221,7 @@ AudioSource:
   m_Enabled: 1
   serializedVersion: 4
   OutputAudioMixerGroup: {fileID: -5950140841333870410, guid: 7d5fad40752a0044086cb42ea92a588a, type: 2}
-  m_audioClip: {fileID: 8300000, guid: 833a1225a5de2c54b8d7c29d4065bcea, type: 3}
+  m_audioClip: {fileID: 0}
   m_Resource: {fileID: 8300000, guid: 833a1225a5de2c54b8d7c29d4065bcea, type: 3}
   m_PlayOnAwake: 1
   m_Volume: 0.5

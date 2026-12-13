@@ -168,6 +168,7 @@ MonoBehaviour:
   - {fileID: 1537836262536020834, guid: 681c629f478941c4c8014634bddb0e2e, type: 3}
   - {fileID: 5843143638933418650, guid: 34400ec07dc896249849bf0bb87ae45f, type: 3}
   - {fileID: 7412598320146719201, guid: 57cf2e21373e4bd3a3ddd185a2e61a7c, type: 3}
+  - {fileID: 1557382309542461419, guid: 3bdf61d3caa2da24597c0a9dd6cf47cc, type: 3}
   firstScene: Assets/Scenes/Menu.unity
 --- !u!1660057539 &9223372036854775807
 SceneRoots:

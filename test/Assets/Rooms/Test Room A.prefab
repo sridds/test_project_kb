@@ -1513,7 +1513,7 @@ MonoBehaviour:
   _collider: {fileID: 1339427951350656212}
   _defaultSpawn: {fileID: 6036043011642682079}
   _musicPlayType: 0
-  _roomExclusiveMusic: {fileID: 0}
+  _roomExclusiveMusic: {fileID: 11400000, guid: 704e6b8b1f6188c4bb2b7cb18dabd728, type: 2}
   _hasEnteranceSound: 0
   _hasExitSound: 0
   _roomEnterStream: {fileID: 0}
