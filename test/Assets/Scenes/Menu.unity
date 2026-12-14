@@ -829,6 +829,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0c8c190ea2cbdfd4699f82f7470e9b31, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  _menuMusic: {fileID: 11400000, guid: bc5a108f76fc2fa4ba447739abedea85, type: 2}
   _continueText: {fileID: 1069524903}
   _resetText: {fileID: 542591557}
   _inputDelay: 0.2
